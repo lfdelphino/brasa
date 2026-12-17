@@ -1112,9 +1112,12 @@ function useItem(G, h, slot) {
   if ((h.useCds[id] || 0) > G.t) return false;
   runEffects(G, h, it.use.effects || [], { rank: 1, x: h.x, y: h.y, dx: Math.cos(h.face), dy: Math.sin(h.face), slot: 'i' + id, tgtMode: 'self', level: h.level }, [h]);
   h.useCds[id] = G.t + num(it.use.cd, 10);
-  h.charges = h.charges || [0, 0, 0, 0, 0, 0];
-  h.charges[slot] = (h.charges[slot] || 1) - 1;
-  if (h.charges[slot] <= 0) { h.items[slot] = null; h.charges[slot] = 0; recalcHero(G, h); }
+  // Only consumables (items with a stack) are used up; actives on completed items stay.
+  if (it.stack) {
+    h.charges = h.charges || [0, 0, 0, 0, 0, 0];
+    h.charges[slot] = (h.charges[slot] || 1) - 1;
+    if (h.charges[slot] <= 0) { h.items[slot] = null; h.charges[slot] = 0; recalcHero(G, h); }
+  }
   fx(G, { k: 'use', id: h.id, item: id });
   return true;
 }

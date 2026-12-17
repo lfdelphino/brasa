@@ -101,7 +101,7 @@ export function spellTip(id, extra) {
   if (!sp) return '';
   return `<h4>${esc(sp.name)}</h4><div class="m">Recarga ${sp.cd} s${sp.range ? ' · Alcance ' + sp.range : ''}</div><p>${esc(sp.desc)}</p>${extra ? `<p class="m">${extra}</p>` : ''}`;
 }
-const STATCOL = { ad: '#ff8a3d', ap: '#b06bff', hp: '#58d36b', mana: '#4aa3ff', armor: '#c9b48a', mr: '#4fd8c8', as: '#ffd23d', ms: '#e0a070', crit: '#ff5050', lifesteal: '#e04070', haste: '#8ad8ff' };
+const STATCOL = { ad: '#ff8a3d', ap: '#b06bff', hp: '#58d36b', mana: '#4aa3ff', armor: '#c9b48a', mr: '#4fd8c8', as: '#ffd23d', ms: '#e0a070', crit: '#ff5050', lifesteal: '#e04070', haste: '#8ad8ff', apen: '#ff5a2a', mpen: '#d04aff' };
 export function itemIcon(it, size = 64) {
   const key = 'i' + it.id + size;
   if (iconCache.has(key)) return iconCache.get(key);
@@ -158,9 +158,9 @@ export function abilityTip(def, s, rank) {
   const ab = def.abilities[s];
   return `<h4>${esc(ab.name)} <small>(${KEYS[s]})</small></h4><div class="m">Nível ${rank || 0}/${ab.maxRank || 3} · Recarga ${ranks(ab.cd)} s · Mana ${ranks(ab.mana)}${ab.range ? ' · Alcance ' + ab.range : ''}</div><p>${esc(ab.desc)}</p>${s === 3 ? '<p class="m">Liberada no nível 6 (sobe também no 9 e no 11).</p>' : ''}`;
 }
-const STATNAME = { ad: 'ataque', ap: 'poder', hp: 'vida', mana: 'mana', armor: 'armadura', mr: 'resistência mágica', as: 'vel. de ataque', ms: 'velocidade', crit: 'crítico', lifesteal: 'roubo de vida', haste: 'aceleração' };
+const STATNAME = { ad: 'ataque', ap: 'poder', hp: 'vida', mana: 'mana', armor: 'armadura', mr: 'resistência mágica', as: 'vel. de ataque', ms: 'velocidade', crit: 'crítico', lifesteal: 'roubo de vida', haste: 'aceleração', apen: 'perfuração física', mpen: 'perfuração mágica' };
 export function statLine(stats) {
-  return Object.entries(stats || {}).map(([k, v]) => '+' + (['as', 'crit', 'lifesteal'].includes(k) ? Math.round(v * 100) + '%' : v) + ' ' + (STATNAME[k] || k)).join(' · ');
+  return Object.entries(stats || {}).map(([k, v]) => '+' + (['as', 'crit', 'lifesteal', 'apen', 'mpen'].includes(k) ? Math.round(v * 100) + '%' : v) + ' ' + (STATNAME[k] || k)).join(' · ');
 }
 export function itemTip(it, extra) {
   return `<h4>${esc(it.name)}</h4><div class="m">${it.cost} de ouro${extra ? ' · ' + extra : ''}</div><p class="st">${esc(statLine(it.stats))}</p>${it.passive ? `<p><b>${esc(it.passive.name)}:</b> ${esc(it.passive.desc || '')}</p>` : ''}<p>${esc(it.desc || '')}</p>`;
@@ -288,7 +288,7 @@ export class HUD {
         d.innerHTML = '';
         const id = me.items[i], it = id && this.D.items.get(id);
         if (it) d.appendChild(copyCanvas(itemIcon(it, 64)));
-        d.insertAdjacentHTML('beforeend', `<div class="k">${ITEM_KEYS[i]}</div>${it && it.use ? `<div class="cd"></div><div class="n">${(me.charges && me.charges[i]) || 1}</div>` : ''}`);
+        d.insertAdjacentHTML('beforeend', `<div class="k">${ITEM_KEYS[i]}</div>${it && it.use ? `<div class="cd"></div>${it.stack ? `<div class="n">${(me.charges && me.charges[i]) || 1}</div>` : ''}` : ''}`);
       });
     }
     this.invEls.forEach((d, i) => {

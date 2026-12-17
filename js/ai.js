@@ -226,7 +226,15 @@ export function makeAI(data) {
   }
   // Defensive spells when about to die.
   function saveMe(G, h, hpR, enemies, fountain) {
-    if (hpR > 0.28 || !enemies.length) return false;
+    if (hpR > 0.4 || !enemies.length) return false;
+    // Active items (not potions) first.
+    for (let i = 0; i < 6; i++) {
+      const it = h.items[i] && byId.get(h.items[i]);
+      if (!it || !it.use || it.stack || (h.useCds && h.useCds[it.id] > G.t)) continue;
+      cmd(G, h, { c: 'use', slot: i });
+      return true;
+    }
+    if (hpR > 0.28) return false;
     if (useSpell(G, h, 'couro', h.x, h.y) || useSpell(G, h, 'folego', h.x, h.y)) return true;
     const chaser = enemies.find((e) => d2(e, h) < 420);
     if (chaser && hpR < 0.18 && (h.diff || 2) >= 2) {
