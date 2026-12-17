@@ -170,13 +170,13 @@ export const HEROES = [
       },
       {
         key: 'W', name: 'Aú',
-        desc: 'Ganha um escudo de 40/70/100 (+25% do ataque) por 2 s e dá um aú de até 350, causando 20/35/50 (+20% do ataque) de dano físico e 25% de lentidão por 1 s a cada inimigo no caminho.',
+        desc: 'Ganha um escudo de 40/70/100 (+25% do ataque) por 2 s e dá um aú de até 350, causando 40/60/80 (+30% do ataque) de dano físico e 25% de lentidão por 1 s a cada inimigo no caminho.',
         cd: [12, 11, 10], mana: [45, 50, 55], maxRank: 3,
         target: 'point', range: 350,
         effects: [
           { type: 'shield', base: [40, 70, 100], scale: { ad: 0.25 }, duration: 2 },
           { type: 'dash', distance: 350, speed: 1100, stopOnHit: false, onHit: [
-            { type: 'damage', kind: 'physical', base: [20, 35, 50], scale: { ad: 0.2 } },
+            { type: 'damage', kind: 'physical', base: [40, 60, 80], scale: { ad: 0.3 } },
             { type: 'slow', amount: 0.25, duration: 1 },
           ] },
         ],
@@ -195,13 +195,13 @@ export const HEROES = [
       },
       {
         key: 'R', name: 'Abre a Roda',
-        desc: 'O berimbau toca São Bento Grande: as recargas de Q, W e E voltam na hora e uma roda de capoeira acompanha Ana por 5 s (raio 300): inimigos dentro sofrem 6/9/12 (+4% do ataque) de dano físico a cada 0,5 s e ficam 20% mais lentos. Ana ganha +20/30/40% de velocidade de ataque e +15% de velocidade por 5 s.',
+        desc: 'O berimbau toca São Bento Grande: as recargas de Q, W e E voltam na hora e uma roda de capoeira acompanha Ana por 5 s (raio 300): inimigos dentro sofrem 12/18/24 (+8% do ataque) de dano físico a cada 0,5 s e ficam 20% mais lentos. Ana ganha +20/30/40% de velocidade de ataque e +15% de velocidade por 5 s.',
         cd: [100, 90, 80], mana: [100, 100, 100], maxRank: 3,
         target: 'self', range: 300,
         effects: [
           { type: 'refund', slots: [0, 1, 2], value: 1 },
           { type: 'zone', radius: 300, duration: 5, tick: 0.5, onTick: [
-            { type: 'damage', kind: 'physical', base: [6, 9, 12], scale: { ad: 0.04 } },
+            { type: 'damage', kind: 'physical', base: [12, 18, 24], scale: { ad: 0.08 } },
             { type: 'slow', amount: 0.2, duration: 0.6 },
           ] },
           { type: 'buff', stat: 'as', mult: [0.2, 0.3, 0.4], duration: 5 },
@@ -317,12 +317,12 @@ export const HEROES = [
     abilities: [
       {
         key: 'Q', name: 'Poraquê',
-        desc: 'Solta o poraquê no ponto marcado (alcance 800); após 0,25 s ele descarrega num raio de 170: 55/85/115 (+50% do poder) de dano mágico, 60% a mais em inimigos encharcados (sem secar).',
+        desc: 'Solta o poraquê no ponto marcado (alcance 800); após 0,25 s ele descarrega num raio de 170: 55/85/115 (+40% do poder) de dano mágico, 35% a mais em inimigos encharcados (sem secar).',
         cd: [6, 5.5, 5], mana: [55, 60, 65], maxRank: 3,
         target: 'point', range: 800,
         effects: [
           { type: 'circle', radius: 170, delay: 0.25, onHit: [
-            { type: 'damage', kind: 'magic', base: [55, 85, 115], scale: { ap: 0.5 }, bonus: { when: 'marked', mark: 'encharcado', mult: 1.6, consume: false } },
+            { type: 'damage', kind: 'magic', base: [55, 85, 115], scale: { ap: 0.4 }, bonus: { when: 'marked', mark: 'encharcado', mult: 1.35, consume: false } },
           ] },
         ],
       },
@@ -356,12 +356,12 @@ export const HEROES = [
       },
       {
         key: 'R', name: 'Boiúna',
-        desc: 'A cobra-grande sobe do rio no ponto marcado (alcance 850) e, após 0,75 s, dá o bote num raio de 300: 150/230/310 (+65% do poder) de dano mágico, 40% a mais em inimigos encharcados, atordoa por 1 s e encharca.',
+        desc: 'A cobra-grande sobe do rio no ponto marcado (alcance 850) e, após 0,75 s, dá o bote num raio de 300: 130/195/260 (+65% do poder) de dano mágico, 40% a mais em inimigos encharcados, atordoa por 1 s e encharca.',
         cd: [110, 95, 80], mana: [100, 100, 100], maxRank: 3,
         target: 'point', range: 850,
         effects: [
           { type: 'circle', radius: 300, delay: 0.75, onHit: [
-            { type: 'damage', kind: 'magic', base: [150, 230, 310], scale: { ap: 0.65 }, bonus: { when: 'marked', mark: 'encharcado', mult: 1.4, consume: false } },
+            { type: 'damage', kind: 'magic', base: [130, 195, 260], scale: { ap: 0.65 }, bonus: { when: 'marked', mark: 'encharcado', mult: 1.4, consume: false } },
             { type: 'stun', duration: 1 },
             { type: 'mark', mark: 'encharcado', duration: 3 },
           ] },
@@ -763,10 +763,10 @@ export const HEROES = [
     // A dust devil feeds on what it takes: every kill gives the wind back.
     passive: {
       name: 'Leva Tudo',
-      desc: 'Ao abater qualquer unidade, o redemoinho cresce: as recargas atuais de Q, W e E caem 40% e Ventania ganha +20% de velocidade por 2 s (no máximo uma vez a cada 1,5 s).',
+      desc: 'Ao abater qualquer unidade, o redemoinho cresce: as recargas atuais de Q, W e E caem 25% e Ventania ganha +20% de velocidade por 2 s (no máximo uma vez a cada 1,5 s).',
       trigger: 'onKill', cd: 1.5,
       effects: [
-        { type: 'refund', slots: [0, 1, 2], value: 0.4 },
+        { type: 'refund', slots: [0, 1, 2], value: 0.25 },
         { type: 'buff', stat: 'ms', mult: 0.2, duration: 2 },
       ],
     },

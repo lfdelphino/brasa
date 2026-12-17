@@ -64,7 +64,7 @@ export class Renderer {
     this.mini = m;
   }
   resize() {
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const dpr = Math.min(1.5, window.devicePixelRatio || 1);
     this.dpr = dpr;
     const w = window.innerWidth, h = window.innerHeight;
     this.W = w; this.H = h;
@@ -102,9 +102,16 @@ export class Renderer {
         const mine = me && f.s === me.id, onMe = me && f.id === me.id;
         if (mine || onMe) {
           const col = onMe ? '#ff6161' : f.c === 1 ? '#c99bff' : f.c === 2 ? '#ffffff' : f.c === 3 ? '#ffcc33' : '#fff3d6';
-          this.text(tgt.x + (Math.random() - 0.5) * 30, tgt.y - tgt.r - 30, (f.c === 3 ? f.v + '!' : String(f.v)), col, f.c === 3 ? 30 : onMe ? 22 : 22);
+          // Dealt: above the health bar, alternating sides. Taken: beside your hero, so your own bar stays readable.
+          this.side = -(this.side || 1);
+          if (onMe) this.text(tgt.x + 52 + Math.random() * 16, tgt.y - 6, '-' + f.v, col, f.v > tgt.maxHp * 0.08 ? 26 : 19, 0.8, 1);
+          else this.text(tgt.x + this.side * (14 + Math.random() * 14), tgt.y - tgt.r - 84, (f.c === 3 ? f.v + '!' : String(f.v)), col, f.c === 3 ? 34 : f.v >= 120 ? 28 : 23);
         }
         this.vfx.push({ k: 'hit', x: tgt.x + (Math.random() - 0.5) * tgt.r, y: tgt.y + (Math.random() - 0.5) * tgt.r, t0: now, d: 0.25, c: f.c === 1 ? '#c99bff' : '#fff2c0' });
+        // A short white flash on whoever got hit, and a little shake when it is you or your crit.
+        if (f.v >= 8 && (tgt.kind === 'hero' || mine) && !this.vfx.some((v) => v.k === 'flash' && v.id === tgt.id && now - v.t0 < 0.07)) this.vfx.push({ k: 'flash', id: tgt.id, t0: now, d: 0.14 });
+        if (onMe && f.v > tgt.maxHp * 0.07) this.shake = Math.max(this.shake, 0.16);
+        if (mine && f.c === 3) this.shake = Math.max(this.shake, 0.1);
         break;
       }
       case 'heal': { const u = ent(f.id); if (u && me && (u.id === me.id || u.team === team)) this.text(u.x, u.y - u.r - 34, '+' + f.v, '#7dff8a', 20); break; }
@@ -120,7 +127,12 @@ export class Renderer {
       case 'cast': { const u = ent(f.id); if (u) this.vfx.push({ k: 'cast', id: f.id, c: (u.def && u.def.colors.accent) || '#fff', t0: now, d: 0.35 }); break; }
       case 'recalled': this.vfx.push({ k: 'puff', x: f.x, y: f.y, c: '#9fd8ff', t0: now, d: 0.7 }); break;
       case 'spawn': { const u = ent(f.id); if (u) this.vfx.push({ k: 'ring', id: f.id, c: '#ffffff', t0: now, d: 0.6 }); break; }
-      case 'cc': { const u = ent(f.id); if (u && f.c !== 'stun') this.text(u.x, u.y - u.r - 46, f.c === 'root' ? 'Preso!' : 'Silêncio!', '#d9c2ff', 18, 0.9); break; }
+      case 'cc': {
+        const u = ent(f.id); if (!u) break;
+        this.text(u.x, u.y - u.r - 100, f.c === 'stun' ? 'Atordoado!' : f.c === 'root' ? 'Preso!' : 'Silêncio!', f.c === 'stun' ? '#ffe066' : '#d9c2ff', me && u.id === me.id ? 24 : 18, 0.9);
+        if (me && u.id === me.id && f.c === 'stun') this.shake = Math.max(this.shake, 0.22);
+        break;
+      }
       case 'nomana': if (me && f.id === me.id) this.text(me.x, me.y - 80, 'Sem mana', '#7fb2ff', 20, 0.8); break;
       case 'ping': if (f.team === team) this.vfx.push({ k: 'ping', x: f.x, y: f.y, t0: now, d: 2.2, p: f.p }); break;
       case 'camp': break;
@@ -129,7 +141,7 @@ export class Renderer {
       case 'refund': { const u = ent(f.id); if (u) this.vfx.push({ k: 'ring', id: f.id, c: '#ffe08a', t0: now, d: 0.5 }); if (u && me && u.id === me.id) this.text(u.x, u.y - 90, 'Recarga!', '#ffe08a', 20, 0.9); break; }
     }
   }
-  text(x, y, s, c, size, d) { this.texts.push({ x, y, s, c, size: size || 20, t0: this.t, d: d || 0.9 }); if (this.texts.length > 80) this.texts.shift(); }
+  text(x, y, s, c, size, d, down) { this.texts.push({ x, y, s, c, size: size || 20, t0: this.t, d: d || 0.9, down: !!down }); if (this.texts.length > 80) this.texts.shift(); }
 
   // ---------------------------------------------------------- frame
   frame(V, cam, opts) {
@@ -156,7 +168,16 @@ export class Renderer {
     const inView = (x, y, pad) => x > wx0 - pad && x < wx0 + vw + pad && y > wy0 - pad && y < wy0 + vh + pad;
     const visible = (e) => e.team === team || e.kind === 'tower' || e.kind === 'core' || (e.vis & (1 << team));
     // Zones.
-    for (const zn of V.zones) if (inView(zn.x, zn.y, zn.radius)) safe(() => ART.drawZone(ctx, zn, t));
+    // Zones keep the hero's colours, but get a team rim: red = enemy (get out), soft blue = ally (and a fainter fill).
+    for (const zn of V.zones) {
+      if (!inView(zn.x, zn.y, zn.radius)) continue;
+      const ally = zn.team === team;
+      ctx.globalAlpha = ally && !zn.delayed ? 0.45 : 1;
+      safe(() => ART.drawZone(ctx, zn, t));
+      ctx.globalAlpha = 1;
+      ctx.strokeStyle = ally ? 'rgba(90,175,255,.5)' : 'rgba(255,60,80,.9)'; ctx.lineWidth = ally ? 3 : 5;
+      ctx.beginPath(); ctx.arc(zn.x, zn.y, zn.radius, 0, 7); ctx.stroke();
+    }
     // Hover/target rings and the move marker.
     if (opts.marker && t - opts.marker.t0 < 0.5) {
       const k = (t - opts.marker.t0) / 0.5;
@@ -197,7 +218,7 @@ export class Renderer {
       }
     }
     // Status marks: a combo mark, burning, cut healing.
-    for (const e of list) if (!e.dead && (e.marked || e.burning || e.antiheal)) drawStatus(ctx, e, t);
+    for (const e of list) if (!e.dead && (e.marked || e.burning || e.antiheal || e.stun || e.root || e.silence)) drawStatus(ctx, e, t);
     // Projectiles.
     for (const p of V.projs) if (inView(p.x, p.y, 100)) safe(() => ART.drawProjectile(ctx, p, t));
     // Effects.
@@ -208,7 +229,8 @@ export class Renderer {
       if (e.kind === 'hero') {
         safe(() => ART.drawBar(ctx, e, { w: 96, y: e.r + 52, hp: e.hp, maxHp: e.maxHp, mana: e.mana, maxMana: e.maxMana, shield: e.shield, team: e.team, isMe: e.me, level: e.level, name: e.name }));
       } else if (e.kind === 'minion' || e.kind === 'neutral') {
-        if (e.hp < e.maxHp) safe(() => ART.drawBar(ctx, e, { w: e.kind === 'neutral' ? Math.min(130, 40 + e.r * 1.2) : 44, y: e.r + 16, hp: e.hp, maxHp: e.maxHp, team: e.team, isMe: false }));
+        const big = e.kind === 'neutral' && (e.nk === 'boss' || e.nk === 'buff');
+        if (e.hp < e.maxHp || big) safe(() => ART.drawBar(ctx, e, { w: e.nk === 'boss' ? 170 : e.kind === 'neutral' ? Math.min(130, 40 + e.r * 1.2) : 44, y: e.r + 16, hp: e.hp, maxHp: e.maxHp, team: e.team, isMe: false, name: big ? e.campName : undefined }));
       } else if (e.kind === 'tower' || e.kind === 'core') {
         safe(() => ART.drawBar(ctx, e, { w: e.kind === 'core' ? 150 : 110, y: e.kind === 'core' ? e.r + 70 : 230, hp: e.hp, maxHp: e.maxHp, team: e.team, isMe: false }));
       }
@@ -221,7 +243,7 @@ export class Renderer {
       ctx.globalAlpha = k < 0.7 ? 1 : 1 - (k - 0.7) / 0.3;
       ctx.font = '800 ' + Math.round(x.size * (k < 0.12 ? 0.7 + k * 2.5 : 1)) + 'px Inter, system-ui, sans-serif';
       ctx.lineWidth = 5; ctx.strokeStyle = 'rgba(0,0,0,.75)';
-      const yy = x.y - k * 46;
+      const yy = x.down ? x.y + k * 30 : x.y - k * 46;
       ctx.strokeText(x.s, x.x, yy); ctx.fillStyle = x.c; ctx.fillText(x.s, x.x, yy);
     }
     ctx.globalAlpha = 1;
@@ -290,7 +312,16 @@ export class Renderer {
         }
         case 'lvl': { const u = ent(v.id); if (!u) break; ctx.strokeStyle = '#ffe28a'; ctx.lineWidth = 6; ctx.beginPath(); ctx.arc(u.x, u.y, u.r + 10 + k * 50, 0, 7); ctx.stroke(); break; }
         case 'ring': { const u = ent(v.id); if (!u) break; ctx.strokeStyle = v.c; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(u.x, u.y, u.r + 6 + k * 30, 0, 7); ctx.stroke(); break; }
-        case 'cast': break;
+        case 'cast': { const u = ent(v.id); if (!u) break; ctx.strokeStyle = v.c; ctx.lineWidth = 7 * (1 - k) + 1; ctx.beginPath(); ctx.arc(u.x, u.y, u.r + 4 + k * 46, 0, 7); ctx.stroke(); break; }
+        case 'flash': {
+          const u = ent(v.id); if (!u || u.dead) break;
+          ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.7 * (1 - k);
+          const g = ctx.createRadialGradient(u.x, u.y - u.r * 0.4, 2, u.x, u.y - u.r * 0.4, u.r * 1.6);
+          g.addColorStop(0, 'rgba(255,255,255,.95)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+          ctx.fillStyle = g; ctx.beginPath(); ctx.arc(u.x, u.y - u.r * 0.4, u.r * 1.6, 0, 7); ctx.fill();
+          ctx.globalCompositeOperation = 'source-over';
+          break;
+        }
         case 'ping': {
           ctx.strokeStyle = '#ffd34d'; ctx.lineWidth = 6;
           for (let i = 0; i < 2; i++) { const kk = ((t - v.t0) * 1.4 + i * 0.5) % 1; ctx.globalAlpha = (1 - kk) * (1 - k * 0.5); ctx.beginPath(); ctx.arc(v.x, v.y, 20 + kk * 90, 0, 7); ctx.stroke(); }
@@ -390,9 +421,28 @@ function drawWard(ctx, e, t, team) {
 
 function drawStatus(ctx, e, t) {
   ctx.save();
+  // Crowd control, readable at a glance: stars for stun, a vine ring for root, a crossed bubble for silence.
+  if (e.stun) {
+    const cy = e.y - e.r - 34;
+    for (let i = 0; i < 3; i++) {
+      const a = t * 5 + (i * Math.PI * 2) / 3, x = e.x + Math.cos(a) * 26, y = cy + Math.sin(a) * 8;
+      ctx.fillStyle = '#ffe066'; ctx.strokeStyle = '#5a3d00'; ctx.lineWidth = 2;
+      ctx.beginPath(); for (let k = 0; k < 10; k++) { const r = k % 2 ? 4 : 10, b = a * 2 + (k * Math.PI) / 5; ctx.lineTo(x + Math.cos(b) * r, y + Math.sin(b) * r); } ctx.closePath(); ctx.fill(); ctx.stroke();
+    }
+  }
+  if (e.root) {
+    ctx.strokeStyle = '#6b4a1f'; ctx.lineWidth = 6; ctx.setLineDash([10, 6]); ctx.lineDashOffset = t * 10;
+    ctx.beginPath(); ctx.ellipse(e.x, e.y + e.r * 0.55, e.r * 1.05, e.r * 0.45, 0, 0, 7); ctx.stroke(); ctx.setLineDash([]);
+    ctx.strokeStyle = '#3f8f2c'; ctx.lineWidth = 3;
+    for (let i = 0; i < 5; i++) { const a = (i * Math.PI * 2) / 5; const x = e.x + Math.cos(a) * e.r * 1.05, y = e.y + e.r * 0.55 + Math.sin(a) * e.r * 0.45; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + 4, y - 16); ctx.stroke(); }
+  }
+  if (e.silence) {
+    const x = e.x + 34, y = e.y - e.r - 40;
+    ctx.fillStyle = '#7d4bd6'; ctx.beginPath(); ctx.ellipse(x, y, 15, 11, 0, 0, 7); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(x - 6, y + 8); ctx.lineTo(x - 11, y + 16); ctx.lineTo(x + 1, y + 9); ctx.fill();
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(x - 8, y + 7); ctx.lineTo(x + 8, y - 7); ctx.stroke();
+  }
   if (e.marked) {
-    ctx.strokeStyle = '#ffb347'; ctx.lineWidth = 3; ctx.setLineDash([8, 7]); ctx.lineDashOffset = -t * 40;
-    ctx.beginPath(); ctx.arc(e.x, e.y, e.r + 14, 0, 7); ctx.stroke(); ctx.setLineDash([]);
     ctx.fillStyle = '#ffb347'; ctx.beginPath(); const y = e.y - e.r - (e.kind === 'hero' ? 78 : 30);
     ctx.moveTo(e.x, y - 9); ctx.lineTo(e.x + 7, y); ctx.lineTo(e.x, y + 9); ctx.lineTo(e.x - 7, y); ctx.closePath(); ctx.fill();
   }

@@ -483,7 +483,9 @@ export function makeAI(data) {
       const tower = enemyTowerCovering(G, h, tgt.x, tgt.y);
       const allyMinionsAtTower = tower && G.ents.some((m) => m.kind === 'minion' && m.team === team && !m.dead && d2(m, tower) < tower.range);
       const killable = tgt.hp < tgt.maxHp * 0.3 || tgt.hp < h.ad * 4 + h.ap * 2;
-      const favorable = mine > theirs * 1.15 || (killable && mine > theirs * 0.7);
+      // Early on, bots farm and trade carefully instead of brawling from level 1.
+      const early = G.t < 300 ? (h.diff === 3 ? 1.12 : h.diff === 1 ? 1.45 : 1.3) : G.t < 480 ? 1.1 : 1;
+      const favorable = mine > theirs * 1.15 * early || (killable && mine > theirs * 0.7 * early);
       const safe = !tower || (allyMinionsAtTower && tower.target !== h.id && killable) || (killable && hpR > 0.6 && mine > theirs * 1.6);
       if (h.def.role === 'suporte' && useSupport(G, h, allies)) return;
       if (favorable && safe) {
@@ -498,10 +500,10 @@ export function makeAI(data) {
       if (hpR < 0.6 && useSelf(G, h, hpR)) return;
       // Poke when it's cheap.
       a.br = 'poke';
-      if (G.t - (a.lastCast || 0) > 2.5 && h.mana > h.maxMana * 0.45 && !tower && useCombo(G, h, tgt, false)) return;
+      if (G.t - (a.lastCast || 0) > (early > 1 ? 4.5 : 2.5) && h.mana > h.maxMana * (early > 1 ? 0.6 : 0.45) && !tower && useCombo(G, h, tgt, false)) return;
       a.br = 'trade';
       // Trade back if they walk into our range while we're healthy.
-      if (hpR > 0.55 && d2(h, tgt) - tgt.r - h.r <= h.range && !tower && mine > theirs * 0.8) { attack(G, h, tgt); return; }
+      if (hpR > 0.55 && d2(h, tgt) - tgt.r - h.r <= h.range && !tower && mine > theirs * 0.8 * early) { attack(G, h, tgt); return; }
       // Step back only when someone can actually hit us and the fight is bad.
       const danger = enemies.find((e) => d2(e, h) < e.range + e.r + h.r + 90 && (e.target === h.id || e.hp > h.hp));
       a.br = 'fightpass';

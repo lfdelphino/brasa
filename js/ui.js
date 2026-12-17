@@ -1,6 +1,8 @@
 // Brasa: HUD, shop, scoreboard, lobby and the icons they use (all drawn in code).
 import { ART, TEAM } from './render.js';
 import { rv, buyPlan } from './sim.js';
+const URLS = new Map();
+const dataUrl = (k, make) => { let u = URLS.get(k); if (!u) { u = make().toDataURL(); URLS.set(k, u); } return u; };
 import { SPELLS, WARD } from './data/spells.js';
 const SPELL = new Map(SPELLS.map((x) => [x.id, x]));
 
@@ -27,7 +29,7 @@ export function portrait(def, size = 96) {
   }
   return iconCache.get(key);
 }
-export function clearIcons() { iconCache.clear(); }
+export function clearIcons() { iconCache.clear(); URLS.clear(); }
 export function copyCanvas(src, size) { const c = cv(size || src.width); c.getContext('2d').drawImage(src, 0, 0, c.width, c.height); return c; }
 
 function glyph(g, kind, s, col) {
@@ -187,7 +189,7 @@ export class HUD {
       if (s !== 'p') {
         d.insertAdjacentHTML('beforeend', `<div class="cd"></div><div class="k">${KEYS[s]}</div><div class="mc"></div><div class="pips"></div><button class="up" hidden>+</button>`);
         d.querySelector('.up').onclick = (ev) => { ev.stopPropagation(); this.act.cmd({ c: 'lvl', s }); };
-        d.onmousedown = (ev) => { if (ev.button === 0 && (ev.ctrlKey || ev.target.classList.contains('up'))) this.act.cmd({ c: 'lvl', s }); };
+        d.onmousedown = (ev) => { if (ev.button === 0 && (ev.ctrlKey || ev.shiftKey || ev.target.classList.contains('up'))) this.act.cmd({ c: 'lvl', s }); };
       }
       tipOn(d, () => abilityTip(def, s, s === 'p' ? 0 : this.me ? this.me.ranks[s] : 0));
       box.appendChild(d);
@@ -311,7 +313,7 @@ export class HUD {
     }
     // Death.
     const dm = $('deadmsg');
-    if (me.dead) { dm.hidden = false; dm.innerHTML = `Você caiu!<small>Renasce em ${Math.ceil(me.respawn || 0)} s. Aproveite pra fazer compras (P).</small>`; }
+    if (me.dead) { dm.hidden = false; dm.innerHTML = `Você caiu!<small>${this.killedBy ? 'Abatido por ' + esc(this.killedBy) + '. ' : ''}Renasce na base em ${Math.ceil(me.respawn || 0)} s. Dá pra comprar agora (P).</small>`; }
     else dm.hidden = true;
     if (this.shopOpen) this.refreshShop(me, st);
   }
@@ -354,7 +356,8 @@ export class HUD {
     this.st = st || this.st;
     me = me || this.me;
     if (!me) return;
-    const ids = this.shopTab === 'rec' ? [...(this.D.RECOMMENDED[this.def.role] || []), 'garrafada'] : (this.D.SHOP_TABS.find((t) => t.id === this.shopTab) || { items: [] }).items;
+    const rec = this.shopTab === 'rec' ? this.recList(me) : null;
+    const ids = rec ? rec.ids : (this.D.SHOP_TABS.find((t) => t.id === this.shopTab) || { items: [] }).items;
     const grid = $('sgrid'); grid.innerHTML = '';
     this.shopCards = [];
     for (const id of ids) {
@@ -362,18 +365,44 @@ export class HUD {
       const d = document.createElement('div'); d.className = 'it'; d.dataset.id = id;
       d.appendChild(copyCanvas(itemIcon(it, 64)));
       d.insertAdjacentHTML('beforeend', `<div class="nm">${esc(it.name)}</div><div class="c"></div>`);
+      if (rec && id === rec.step) { d.classList.add('next'); d.insertAdjacentHTML('afterbegin', '<div class="tag">Próxima</div>'); }
       d.onclick = () => { this.shopSel = id; this.renderDetail(); this.refreshShop(this.me, this.st, true); };
       d.oncontextmenu = (ev) => { ev.preventDefault(); this.act.buy(id); };
       tipOn(d, () => itemTip(it));
       grid.appendChild(d); this.shopCards.push(d);
     }
-    if (!this.shopSel || !ids.includes(this.shopSel)) this.shopSel = ids[0];
+    this.recStep = rec ? rec.step : undefined;
+    if (rec && rec.step) this.shopSel = rec.step;
+    else if (!this.shopSel || !ids.includes(this.shopSel)) this.shopSel = ids[0];
     this.renderDetail();
     this.refreshShop(me, st, true);
   }
   planFor(id) { return buyPlan({ items: this.D.items }, { items: this.me.items }, id); }
+  // The hero's own build: the next item to finish, the parts still missing for it, then the rest.
+  // `step` is what to buy now: the whole next item if affordable, else its priciest affordable part.
+  recList(me) {
+    const items = this.D.items;
+    const build = ((this.D.BUILDS && this.D.BUILDS[this.def.id]) || this.D.RECOMMENDED[this.def.role] || []).filter((id) => items.has(id));
+    const owned = me.items.filter(Boolean);
+    const next = build.find((id) => !owned.includes(id));
+    const parts = [];
+    const walk = (id) => { for (const c of (items.get(id) || {}).from || []) { if (!owned.includes(c) && !parts.includes(c)) { parts.push(c); walk(c); } } };
+    if (next) walk(next);
+    const ids = [...parts, ...build.filter((id) => !parts.includes(id)), 'garrafada'];
+    let step = null;
+    if (next) {
+      const p = this.planFor(next);
+      if (p && p.ok && me.gold >= p.cost) step = next;
+      else {
+        const can = parts.map((id) => ({ id, p: this.planFor(id) })).filter((x) => x.p && x.p.ok && me.gold >= x.p.cost).sort((a, b) => b.p.cost - a.p.cost);
+        step = can.length ? can[0].id : next;
+      }
+    }
+    return { ids, step };
+  }
   refreshShop(me, st, force) {
     if (!me || !this.shopCards) return;
+    if (this.shopTab === 'rec' && !force) { const r = this.recList(me); if (r.step !== this.recStep) { this.renderShop(me, st); return; } }
     const key = Math.floor(me.gold) + '|' + me.items.join(',') + '|' + (st && st.inShop(me)) + '|' + this.shopSel;
     if (!force && key === this.shopKey) return;
     this.shopKey = key;
@@ -424,20 +453,65 @@ export class HUD {
     const hs = V.ents.filter((e) => e.kind === 'hero');
     let html = '<table>';
     for (const tm of [0, 1]) {
-      html += `<tr><td colspan="6" style="color:${TEAM[tm]};font-weight:800">${tm ? 'Time Vermelho' : 'Time Azul'} · ${V.score[tm]} abates</td></tr>`;
+      html += `<tr><td colspan="6" style="color:${TEAM[tm]};font-weight:800">${tm ? 'Time Vermelho' : 'Time Azul'} · ${V.score[tm]} ${V.score[tm] === 1 ? 'abate' : 'abates'}</td></tr>`;
       for (const h of hs.filter((x) => x.team === tm)) {
-        const pc = portrait(h.def, 60).toDataURL();
-        const items = h.items.filter(Boolean).map((id) => { const it = this.D.items.get(id); return it ? `<img src="${itemIcon(it, 48).toDataURL()}" title="${esc(it.name)}" style="width:24px;height:24px;border-radius:5px;margin-right:2px">` : ''; }).join('');
-        html += `<tr class="tb${tm}${me && h.id === me.id ? ' me' : ''}"><td class="h"><img src="${pc}" style="width:30px;height:30px;border-radius:8px">${esc(h.name)}${h.bot ? ' <span style="color:#888">(bot)</span>' : ''}<span style="color:#998">· ${esc(h.def.name)}</span></td><td>Nv ${h.level}</td><td><b>${h.kills}</b> / ${h.deaths} / ${h.assists}</td><td>${h.cs} tropas</td><td class="items">${items}</td><td>${h.dead ? '💀 ' + Math.ceil(h.respawn || 0) + 's' : ''}</td></tr>`;
+        const pc = dataUrl('p:' + h.def.id, () => portrait(h.def, 60));
+        const items = h.items.filter(Boolean).map((id) => { const it = this.D.items.get(id); return it ? `<img src="${dataUrl('i:' + it.id, () => itemIcon(it, 48))}" title="${esc(it.name)}" style="width:24px;height:24px;border-radius:5px;margin-right:2px">` : ''; }).join('');
+        html += `<tr class="tb${tm}${me && h.id === me.id ? ' me' : ''}"><td class="h"><img src="${pc}" style="width:30px;height:30px;border-radius:8px">${esc(h.name)}${h.bot ? ' <span style="color:#888">(bot)</span>' : ''}<span style="color:#998">· ${esc(h.def.name)}</span></td><td>Nv ${h.level}</td><td><b>${h.kills}</b> / ${h.deaths} / ${h.assists}</td><td>${h.cs} ${h.cs === 1 ? 'tropa' : 'tropas'}</td><td class="items">${items}</td><td>${h.dead ? '💀 ' + Math.ceil(h.respawn || 0) + 's' : ''}</td></tr>`;
       }
     }
     return html + '</table>';
   }
-  end(V, me, onBack) {
+  // End of match: result, MVPs, everyone's numbers, a few joke awards, and what to do next.
+  end(V, me, acts, extra) {
     const el = $('end'); el.hidden = false;
+    for (const id of ['deadmsg', 'announce', 'feed', 'board']) { const x = $(id); if (x) x.hidden = true; }
     const win = me && V.over === me.team;
-    el.innerHTML = `<h1 class="${win ? 'win' : 'lose'}">${win ? 'VITÓRIA!' : 'DERROTA'}</h1><p>${win ? 'O Núcleo deles virou cinza.' : 'O nosso Núcleo apagou. Bora outra?'}</p>${this.table(V, me)}<button class="hot big" id="endback">Voltar ao saguão</button>`;
-    $('endback').onclick = onBack;
+    const hs = V.ents.filter((e) => e.kind === 'hero');
+    const ss = (h) => h.ss || [0, 0, 0, 0, 0, 0, 0];
+    const score = (h) => { const s = ss(h); return h.kills * 3 + h.assists * 1.6 - h.deaths * 1.4 + s[0] / 700 + s[1] / 900 + s[2] / 450 + s[6] * 0.5 + h.cs / 22 + s[5] * 0.25; };
+    const best = (tm) => hs.filter((h) => h.team === tm).sort((a, b) => score(b) - score(a))[0];
+    const mvpW = best(V.over), mvpL = best(1 - V.over);
+    const mins = Math.floor(V.t / 60), secs = String(Math.floor(V.t % 60)).padStart(2, '0');
+    const k = (n) => (n >= 1000 ? (n / 1000).toFixed(1).replace('.', ',') + ' mil' : String(Math.round(n)));
+    const pc = (h, sz) => `<img src="${dataUrl('p:' + h.def.id, () => portrait(h.def, 60))}" style="width:${sz}px;height:${sz}px;border-radius:10px">`;
+    const mvpCard = (h, tag) => h ? `<div class="mvp${h.team === V.over ? ' w' : ''}">${pc(h, 54)}<div><div class="tg">${tag}</div><b>${esc(h.name)}</b> <span class="dim">${esc(h.def.name)}</span><div>${h.kills} / ${h.deaths} / ${h.assists} · ${k(ss(h)[0])} de dano em heróis</div></div></div>` : '';
+    // Joke awards: the call needs something to tease each other about.
+    const award = (label, pick, txt) => { const h = hs.filter((x) => pick(x) > 0).sort((a, b) => pick(b) - pick(a))[0]; return h ? `<div class="aw"><b>${label}</b> ${esc(h.name)} <span class="dim">${txt(h)}</span></div>` : ''; };
+    const awards = [
+      award('Pé-frio', (h) => h.deaths, (h) => h.deaths + (h.deaths === 1 ? ' morte' : ' mortes')),
+      award('Salva-vidas', (h) => ss(h)[2], (h) => k(ss(h)[2]) + ' de cura e escudo'),
+      award('Demolidor', (h) => ss(h)[1], (h) => k(ss(h)[1]) + ' em torres'),
+      award('Paredão', (h) => ss(h)[4], (h) => k(ss(h)[4]) + ' de dano aguentado'),
+      award('Tocaieiro', (h) => ss(h)[5], (h) => ss(h)[5] + ' tocaias'),
+      award('Fazendeiro', (h) => h.cs, (h) => h.cs + ' tropas'),
+    ].join('');
+    const maxD = Math.max(1, ...hs.map((h) => ss(h)[0]));
+    let rows = '';
+    for (const tm of [0, 1]) {
+      rows += `<tr class="th"><td colspan="7" style="color:${TEAM[tm]}">${tm ? 'Time Vermelho' : 'Time Azul'} · ${V.score[tm]} ${V.score[tm] === 1 ? 'abate' : 'abates'}${tm === V.over ? ' · venceu' : ''}</td></tr>`;
+      for (const h of hs.filter((x) => x.team === tm)) {
+        const s = ss(h);
+        const items = h.items.filter(Boolean).map((id) => { const it = this.D.items.get(id); return it ? `<img src="${dataUrl('i:' + it.id, () => itemIcon(it, 48))}" title="${esc(it.name)}" style="width:22px;height:22px;border-radius:5px;margin-right:2px">` : ''; }).join('');
+        rows += `<tr class="${me && h.id === me.id ? 'me' : ''}"><td class="h">${pc(h, 28)}${esc(h.name)}${h.bot ? ' <span class="dim">(bot)</span>' : ''} <span class="dim">${esc(h.def.name)} · nv ${h.level}</span></td><td><b>${h.kills}</b> / ${h.deaths} / ${h.assists}</td><td>${h.cs}</td><td>${k(s[3])}</td><td class="dmg"><i style="width:${Math.round((s[0] / maxD) * 100)}%;background:${TEAM[tm]}"></i><span>${k(s[0])}</span></td><td>${k(s[2])}</td><td class="items">${items}</td></tr>`;
+      }
+    }
+    const mine = me ? ss(me) : null;
+    el.innerHTML = `<h1 class="${win ? 'win' : 'lose'}">${win ? 'VITÓRIA!' : 'DERROTA'}</h1>
+      <p class="sub">${win ? 'O Núcleo deles virou cinza.' : 'O nosso Núcleo apagou. Bora outra?'} · ${mins}:${secs} · ${V.score[0]} x ${V.score[1]}</p>
+      ${me ? `<div class="mine"><span><b>${me.kills}/${me.deaths}/${me.assists}</b> abates/mortes/assist.</span><span><b>${me.cs}</b> tropas</span><span><b>${k(mine[3])}</b> ouro</span><span><b>${k(mine[0])}</b> dano em heróis</span><span><b>${k(mine[1])}</b> em torres</span><span><b>${k(mine[2])}</b> cura/escudo</span><span><b>${Math.round(mine[6])} s</b> de controle</span></div>` : ''}
+      ${extra || ''}
+      <div class="mvps">${mvpCard(mvpW, 'MVP')}${mvpCard(mvpL, 'Destaque do perdedor')}</div>
+      <div class="awards">${awards}</div>
+      <table><tr class="hd"><td>Jogador</td><td>A/M/As</td><td>Tropas</td><td>Ouro</td><td>Dano em heróis</td><td>Cura/escudo</td><td>Itens</td></tr>${rows}</table>
+      <div class="row">${acts.again ? '<button class="hot big" id="endagain">Jogar de novo</button>' : ''}<button class="big" id="endback">Voltar pra sala</button><button class="ghost" id="endcopy">Copiar resumo</button></div>`;
+    if (acts.again) $('endagain').onclick = acts.again;
+    $('endback').onclick = acts.back;
+    $('endcopy').onclick = () => {
+      const line = (h) => `${h.name} (${h.def.name}) ${h.kills}/${h.deaths}/${h.assists}`;
+      const txt = `Brasa: ${V.over ? 'Vermelho' : 'Azul'} venceu ${V.score[0]} x ${V.score[1]} em ${mins}:${secs}\nMVP: ${mvpW ? line(mvpW) : '-'}\n` + [0, 1].map((tm) => (tm ? 'Vermelho: ' : 'Azul: ') + hs.filter((h) => h.team === tm).map(line).join(', ')).join('\n');
+      (navigator.clipboard ? navigator.clipboard.writeText(txt) : Promise.reject()).then(() => { $('endcopy').textContent = 'Copiado!'; }, () => { $('endcopy').textContent = 'Não deu pra copiar'; });
+    };
   }
 }
 
@@ -472,7 +546,7 @@ export function renderLobby(L, ctx) {
       grid.appendChild(d);
     }
   }
-  const taken = new Set(L.players.filter((p) => meP && p.team === meP.team && p.pid !== myPid).map((p) => p.hero));
+  const taken = new Set(L.players.filter((p) => p.pid !== myPid).map((p) => p.hero));
   for (const d of grid.children) { d.classList.toggle('sel', !!meP && meP.hero === d.dataset.id); d.classList.toggle('taken', taken.has(d.dataset.id)); }
   $('lsize').value = String(L.size); $('ldiff').value = String(L.diff);
   $('lsize').disabled = $('ldiff').disabled = !isHost;

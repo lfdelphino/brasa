@@ -40,6 +40,7 @@
   <div id="deadmsg" hidden></div>
   <div id="hint" hidden></div>
   <button id="menubtn" title="Menu">☰</button>
+  <button id="fullbtn" title="Tela cheia">⛶</button>
   <div id="shop" hidden>
     <div class="shead"><h2>Loja</h2><span id="shopnote"></span><button class="x" id="shopx">✕</button></div>
     <div id="stabs"></div>
@@ -48,13 +49,14 @@
   <div id="board" hidden></div>
   <div id="ingame-menu" hidden>
     <div class="box">
-      <h2>Pausa? Aqui não tem pausa.</h2>
+      <h2 id="menutitle">Jogo pausado</h2>
       <label><input type="checkbox" id="optFog" checked> Névoa de guerra</label>
       <label><input type="checkbox" id="optLock"> Câmera presa no herói (Y)</label>
       <label><input type="checkbox" id="optQuick"> Lançar ao apertar a tecla (sem mira)</label>
       <label><input type="checkbox" id="optMute"> Sem som</label>
+      <label><input type="checkbox" id="optFull"> Tela cheia ao começar (prende o teclado no jogo)</label>
       <div class="row"><button id="resume">Voltar ao jogo</button><button id="quit" class="ghost">Sair da partida</button></div>
-      <div class="keys"><b>Botão direito</b> anda/ataca · <b>Q W E R</b> habilidades (segure pra mirar) · <b>Ctrl+Q/W/E/R</b> sobe habilidade · <b>A</b>+clique ataca andando · <b>S</b> para · <b>B</b> base · <b>P</b> loja · <b>D F</b> feitiços · <b>4</b> tocaia · <b>1 2 3 5 6 7</b> itens · <b>Tab</b> placar · <b>Espaço</b> centraliza · <b>Alt+clique</b> sinaliza · <b>Enter</b> chat</div>
+      <div class="keys"><b>Botão direito</b> anda/ataca · <b>Q W E R</b> habilidades (segure pra mirar) · <b>Shift+Q/W/E/R</b> sobe habilidade · <b>A</b>+clique ataca andando · <b>S</b> para · <b>B</b> base · <b>P</b> loja · <b>D F</b> feitiços · <b>4</b> tocaia · <b>1 2 3 5 6 7</b> itens · <b>Tab</b> placar · <b>Espaço</b> centraliza · <b>Alt+clique</b> sinaliza · <b>Enter</b> chat</div>
     </div>
   </div>
   <div id="end" hidden></div>
@@ -74,7 +76,7 @@
     <p id="merr"></p>
     <details class="how"><summary>Como jogar</summary>
       <p>Destrua as torres inimigas, lane por lane, e depois o Núcleo do outro time. Mate as tropas (o último golpe dá ouro), compre itens na base, suba de nível até o 12.</p>
-      <p><b>Botão direito</b> anda e ataca. <b>Q W E R</b> usam as habilidades na direção do mouse (segure a tecla pra ver a mira e solte pra lançar). Ao subir de nível, aperte o <b>+</b> ou <b>Ctrl+tecla</b> pra melhorar uma habilidade. <b>B</b> volta pra base, <b>P</b> abre a loja.</p>
+      <p><b>Botão direito</b> anda e ataca. <b>Q W E R</b> usam as habilidades na direção do mouse (segure a tecla pra ver a mira e solte pra lançar). Ao subir de nível, aperte o <b>+</b> ou <b>Shift+tecla</b> pra melhorar uma habilidade. <b>B</b> volta pra base, <b>P</b> abre a loja.</p>
       <p><b>D</b> é o Pulo do Gato (teleporte curto) e <b>F</b> é o feitiço que você escolhe no lobby. <b>4</b> finca uma tocaia que dá visão. Itens nas teclas <b>1 2 3 5 6 7</b>.</p>
       <p>O rio tem o <b>Fogaréu</b> (bônus de dano) e o <b>Mapinguari</b> (bônus pro time todo, aparece aos 6 minutos). Matar quem está com buff rouba o buff. Derrubar as torres da base inimiga deixa suas tropas embrasadas (mais fortes).</p>
     </details>
@@ -100,6 +102,7 @@
   <div class="lfoot">
     <label>Jogadores por time <select id="lsize"><option>1</option><option>2</option><option>3</option><option>4</option><option selected>5</option></select></label>
     <label>Feitiço (F) <select id="lspell"></select></label>
+    <label>Rota <select id="llane"><option value="">Automática</option><option value="top">Topo</option><option value="mid">Meio</option><option value="bot">Baixo</option><option value="jungle">Mata</option></select></label>
     <label>Bots <select id="ldiff"><option value="1">Fáceis</option><option value="2" selected>Normais</option><option value="3">Difíceis</option></select></label>
     <span id="lnote"></span>
     <button id="lstart" class="big hot">Começar partida</button>

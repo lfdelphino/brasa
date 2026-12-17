@@ -162,6 +162,8 @@ export function addPlayer(G, p) {
   });
   const second = SPELL_BY_ID.has(p.spell) && !SPELL_BY_ID.get(p.spell).fixed ? p.spell : DEFAULT_SPELL[def.role] || 'folego';
   h.spells = ['pulo', second]; h.spellCd = [0, 0];
+  // Match stats for the end screen: damage to heroes / structures, heal+shield given, gold earned, damage taken, wards, crowd control seconds.
+  h.st = { dh: 0, ds: 0, hs: 0, gold: 0, taken: 0, wards: 0, cc: 0 };
   h.wardCh = WARD.charges; h.wardNext = 0;
   recalcHero(G, h, true);
   h.hp = h.maxHp; h.mana = h.maxMana;
@@ -370,10 +372,12 @@ export function dealDamage(G, src, tgt, amount, kind, opts = {}) {
   const total = d + absorbed;
   if (src.kind === 'hero') {
     src.dmgDealt += total;
+    if (src.st && src.team !== tgt.team) { if (tgt.kind === 'hero') src.st.dh += total; else if (tgt.kind === 'tower' || tgt.kind === 'core') src.st.ds += total; }
     if (tgt.kind === 'hero') { tgt.dmgBy[src.id] = G.t; src.aggroT = G.t; src.aggroOn = tgt.id; }
     if (tgt.kind === 'neutral') { aggroCamp(G, tgt, src); if (tgt.camp) { tgt.camp.hitBy = tgt.camp.hitBy || {}; tgt.camp.hitBy[src.id] = G.t; } }
   }
   if (tgt.kind === 'hero') {
+    if (tgt.st) tgt.st.taken += total;
     tgt.recallUntil = 0;
     tgt.hurtT = G.t;
     if (src.kind === 'hero') tgt.lastHeroHit = src.id;
@@ -392,6 +396,7 @@ function heal(G, u, v, src) {
   const before = u.hp;
   u.hp = Math.min(u.maxHp, u.hp + v);
   const got = u.hp - before;
+  if (src && src.st && got > 0 && src !== u) src.st.hs += got;
   if (got >= 5 && (u.kind === 'hero')) fx(G, { k: 'heal', id: u.id, v: Math.round(got) });
 }
 
@@ -418,6 +423,7 @@ function giveXp(G, h, v) {
 function giveGold(G, h, v, at) {
   if (!h || v <= 0) return;
   h.gold += v;
+  if (h.st) h.st.gold += v;
   fx(G, { k: 'gold', id: h.id, v: Math.round(v), x: Math.round(at ? at.x : h.x), y: Math.round(at ? at.y : h.y) });
 }
 function heroesNear(G, team, x, y, r) {
@@ -494,7 +500,8 @@ function heroDeath(G, v, src) {
   // Feeding is cheaper: each death in a row without a kill lowers the bounty.
   v.deathRow = (v.deathRow || 0) + 1;
   const feed = v.deathRow >= 3 ? Math.max(0.4, 1 - 0.15 * (v.deathRow - 2)) : 1;
-  const bounty = Math.round((300 + Math.min(450, 75 * Math.max(0, v.streak - 2))) * feed);
+  // Worth less early (about 190 at level 1, 300 from level 10) so lane farming matters.
+  const bounty = Math.round((Math.min(300, 180 + 12 * v.level) + Math.min(450, 75 * Math.max(0, v.streak - 2))) * feed);
   let first = false;
   if (killer) {
     G.score[killer.team]++;
@@ -730,6 +737,7 @@ function applyOne(G, caster, e, ctx, u) {
     case 'shield': {
       const v = amountOf(e, caster, ctx, u);
       u.shields.push({ v, until: t + num(rv(e.duration, ctx), 2.5) });
+      if (caster.st && u !== caster) caster.st.hs += v;
       fx(G, { k: 'shield', id: u.id });
       break;
     }
@@ -757,7 +765,7 @@ function applyOne(G, caster, e, ctx, u) {
       if (e.type === 'stun') { u.stunUntil = Math.max(u.stunUntil, t + d); u.wind = 0; u.recallUntil = 0; u.pendingCast = null; u.dash = null; }
       else if (e.type === 'root') { u.rootUntil = Math.max(u.rootUntil, t + d); u.recallUntil = 0; u.dash = null; }
       else { u.silenceUntil = Math.max(u.silenceUntil, t + d); }
-      if (u.kind === 'hero' && caster.kind === 'hero') u.dmgBy[caster.id] = t;
+      if (u.kind === 'hero' && caster.kind === 'hero') { u.dmgBy[caster.id] = t; if (caster.st && e.type !== 'silence') caster.st.cc += d; }
       fx(G, { k: 'cc', id: u.id, c: e.type, d: Math.round(d * 10) });
       break;
     }
@@ -982,6 +990,7 @@ function placeWard(G, h, x, y) {
   if (!G.nav.free(wx, wy)) { const f = G.nav.nearestFree(wx, wy); wx = f.x; wy = f.y; }
   const mine = G.ents.filter((e) => e.kind === 'ward' && e.owner === h.id && !e.dead).sort((a, b) => a.until - b.until);
   while (mine.length >= WARD.max) { const o = mine.shift(); o.dead = true; o.remove = true; o.deathT = G.t; }
+  if (h.st) h.st.wards++;
   addEnt(G, { kind: 'ward', team: h.team, owner: h.id, x: wx, y: wy, r: 14, hp: WARD.hits, maxHp: WARD.hits, until: G.t + WARD.life, ms: 0 });
   h.wardCh--;
   if (!h.wardNext) h.wardNext = G.t + WARD.recharge;
@@ -1062,7 +1071,8 @@ export function buyPlan(G, h, id) {
 
 function buy(G, h, id) {
   const it = G.items.get(id);
-  if (!it || !inShop(G, h)) return false;
+  // Shopping works in the base or while dead (waiting to respawn).
+  if (!it || !(h.dead || inShop(G, h))) return false;
   h.charges = h.charges || [0, 0, 0, 0, 0, 0];
   // Consumables stack even when every slot is full, so check that first.
   if (it.use) {
@@ -1220,6 +1230,8 @@ function heroTick(G, h) {
     if (!h.wardNext) h.wardNext = t + WARD.recharge;
     else if (t >= h.wardNext) { h.wardCh++; h.wardNext = h.wardCh < WARD.charges ? t + WARD.recharge : 0; }
   }
+  // A wind-up that was cancelled (move, cast, stun, target lost) gives the attack back.
+  if (h.atkPend && !(h.wind > 0)) { h.atkPend = false; h.atkCd = 0; }
   if (h.atkCd > 0) h.atkCd -= DT;
   // Regen.
   const lvl = h.level;
@@ -1314,12 +1326,13 @@ function startAttack(G, u, tg) {
   u.wind = Math.min(0.32, 0.27 / as);
   u.windT = tg.id;
   u.atkCd = 1 / as;
+  u.atkPend = true;
   u.atkT = G.t;
   if (u.kind === 'hero' && u.team !== 2 && tg.team !== 2) u.revealUntil = G.t + 1.5;
 }
 
 function fireAttack(G, u, tg) {
-  u.wind = 0;
+  u.wind = 0; u.atkPend = false;
   const ranged = u.kind === 'hero' ? !u.def.melee : u.kind === 'minion' ? u.type !== 0 : u.kind === 'tower';
   if (ranged) {
     G.projs.push({

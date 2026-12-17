@@ -15,7 +15,7 @@ prepareHeroes(HEROES);
 
 const $ = (id) => document.getElementById(id);
 const D = {
-  MAP, HEROES, ITEMS, SHOP_TABS, RECOMMENDED,
+  MAP, HEROES, ITEMS, SHOP_TABS, RECOMMENDED, BUILDS: ITEMDATA.BUILDS,
   heroDefs: new Map(HEROES.map((h) => [h.id, h])), items: new Map(ITEMS.map((i) => [i.id, i])),
 };
 setBoots((SHOP_TABS.find((t) => t.id === 'botas') || { items: [] }).items);
@@ -59,6 +59,7 @@ function canRankView(h, s) {
   return canRank({ ...h, def: h.def, dead: false }, s);
 }
 function inShopView(h) {
+  if (h.dead) return true;
   const b = MAP.bases.find((x) => x.team === h.team);
   return b && Math.hypot(h.x - b.fountain.x * SCALE, h.y - b.fountain.y * SCALE) <= b.fountain.r * SCALE + 260;
 }
@@ -89,12 +90,20 @@ function savedSpell() { const s = localStorage.getItem('brasa.spell'); return SP
   sel.value = savedSpell();
   sel.onchange = () => { localStorage.setItem('brasa.spell', sel.value); pick({ spell: sel.value }); };
 }
+const LANE_IDS = ['', 'top', 'mid', 'bot', 'jungle'];
+const LANE_NAME = { top: 'Topo', mid: 'Meio', bot: 'Baixo', jungle: 'Mata' };
+function savedLane() { const s = localStorage.getItem('brasa.lane') || ''; return LANE_IDS.includes(s) ? s : ''; }
+{
+  const sel = $('llane');
+  sel.value = savedLane();
+  sel.onchange = () => { localStorage.setItem('brasa.lane', sel.value); pick({ lane: sel.value }); };
+}
 function savedHero() { const h = localStorage.getItem('brasa.hero'); return D.heroDefs.has(h) ? h : HEROES[0].id; }
 
 function startLobby(role) {
   leaveAll();
   S.role = role; S.myPid = role === 'client' ? null : 'me'; S.mode = 'lobby';
-  S.L = { code: null, size: 5, diff: 2, phase: 'lobby', players: [{ pid: 'me', name: myName(), team: 0, hero: savedHero(), spell: savedSpell() }] };
+  S.L = { code: null, size: 5, diff: 2, phase: 'lobby', players: [{ pid: 'me', name: myName(), team: 0, hero: savedHero(), spell: savedSpell(), lane: savedLane() }] };
   if (role === 'host') {
     S.host = new Host({
       onReady: (code) => { S.L.code = code; history.replaceState(null, '', '#' + code); showLobby(); },
@@ -123,7 +132,7 @@ function showLobby() {
 $('lsize').onchange = () => { if (S.role === 'client') return; const n = +$('lsize').value; const most = Math.max(...[0, 1].map((t) => S.L.players.filter((p) => p.team === t).length)); S.L.size = Math.max(n, most); showLobby(); broadcastLobby(); };
 $('ldiff').onchange = () => { if (S.role === 'client') return; S.L.diff = +$('ldiff').value; broadcastLobby(); };
 $('lback').onclick = () => { leaveAll(); history.replaceState(null, '', location.pathname); show('menu'); S.mode = 'menu'; };
-$('lstart').onclick = () => { unlock(); if (S.role !== 'client') startGame(); };
+$('lstart').onclick = () => { unlock(); if (S.role !== 'client') { if (wantFull()) goFull(); startGame(); } };
 
 function pick(p) {
   sfx.click();
@@ -142,14 +151,16 @@ function applyPick(pid, p) {
   if (p.team === 0 || p.team === 1) {
     if (p.team !== me.team && L.players.filter((x) => x.team === p.team).length < L.size) {
       me.team = p.team;
-      if (L.players.some((x) => x !== me && x.team === me.team && x.hero === me.hero)) me.hero = freeHero(me.team, me.hero);
+      if (L.players.some((x) => x !== me && x.hero === me.hero)) me.hero = freeHero(me.team, me.hero);
     }
   }
-  if (p.hero && D.heroDefs.has(p.hero) && !L.players.some((x) => x !== me && x.team === me.team && x.hero === p.hero)) me.hero = p.hero;
+  // Each hero once per match, so the same face is never on both sides.
+  if (p.hero && D.heroDefs.has(p.hero) && !L.players.some((x) => x !== me && x.hero === p.hero)) me.hero = p.hero;
   if (typeof p.spell === 'string' && (p.spell === '' || SPELLS.some((x) => x.id === p.spell && !x.fixed))) me.spell = p.spell;
+  if (typeof p.lane === 'string' && LANE_IDS.includes(p.lane)) me.lane = p.lane;
 }
 function freeHero(team, prefer) {
-  const used = new Set(S.L.players.filter((x) => x.team === team).map((x) => x.hero));
+  const used = new Set(S.L.players.map((x) => x.hero));
   if (prefer && !used.has(prefer)) return prefer;
   return (HEROES.find((h) => !used.has(h.id)) || HEROES[0]).id;
 }
@@ -191,7 +202,7 @@ function hostHello(name) {
   return pid;
 }
 function hostData(pid, d) {
-  if (d.t === 'pick') { applyPick(pid, { team: d.team, hero: typeof d.hero === 'string' ? d.hero : undefined, spell: typeof d.spell === 'string' ? d.spell : undefined }); showLobby(); broadcastLobby(); return; }
+  if (d.t === 'pick') { applyPick(pid, { team: d.team, hero: typeof d.hero === 'string' ? d.hero : undefined, spell: typeof d.spell === 'string' ? d.spell : undefined, lane: typeof d.lane === 'string' ? d.lane : undefined }); showLobby(); broadcastLobby(); return; }
   if (d.t === 'c' && S.G && Array.isArray(d.q)) {
     let last = S.lastCmd.get(pid) || 0;
     for (const e of d.q.slice(0, 40)) {
@@ -217,14 +228,15 @@ function hostClose(pid) {
 
 function startGame() {
   const L = S.L;
-  const players = L.players.map((p) => ({ pid: p.pid, name: p.name, team: p.team, hero: p.hero, spell: p.spell || '', bot: false }));
+  const players = L.players.map((p) => ({ pid: p.pid, name: p.name, team: p.team, hero: p.hero, spell: p.spell || '', lane: p.lane || '', bot: false }));
   const names = [...BOT_NAMES].sort(() => Math.random() - 0.5);
   for (const team of [0, 1]) {
     const have = players.filter((p) => p.team === team);
     const roles = new Set(have.map((p) => D.heroDefs.get(p.hero).role));
     for (let i = have.length; i < L.size; i++) {
-      const used = new Set(players.filter((p) => p.team === team).map((p) => p.hero));
-      const pool = HEROES.filter((h) => !used.has(h.id));
+      const used = new Set(players.map((p) => p.hero));
+      let pool = HEROES.filter((h) => !used.has(h.id));
+      if (!pool.length) { const mine = new Set(players.filter((p) => p.team === team).map((p) => p.hero)); pool = HEROES.filter((h) => !mine.has(h.id)); }
       const fresh = pool.filter((h) => !roles.has(h.role));
       const def = (fresh.length ? fresh : pool)[Math.floor(Math.random() * (fresh.length || pool.length))];
       roles.add(def.role);
@@ -252,6 +264,7 @@ function stopTicker() { if (worker) { worker.terminate(); worker = null; } }
 function tick() {
   const G = S.G; if (!G) return;
   const now = performance.now();
+  if (S.paused) { S.lastReal = now; return; }
   S.acc += Math.min(250, now - S.lastReal); S.lastReal = now;
   let n = 0;
   while (S.acc >= 1000 / HZ && n < 5) {
@@ -301,13 +314,13 @@ function clientData(d) {
   if (d.t === 'lobby' && d.L && typeof d.L === 'object') {
     const L = d.L;
     if (!Array.isArray(L.players)) return;
-    S.L = { code: String(L.code || ''), size: +L.size || 5, diff: +L.diff || 2, phase: L.phase === 'game' ? 'game' : 'lobby', players: L.players.filter((p) => p && typeof p === 'object').map((p) => ({ pid: String(p.pid), name: cleanName(p.name), team: p.team ? 1 : 0, hero: D.heroDefs.has(p.hero) ? p.hero : HEROES[0].id, spell: typeof p.spell === 'string' ? p.spell : '' })) };
+    S.L = { code: String(L.code || ''), size: +L.size || 5, diff: +L.diff || 2, phase: L.phase === 'game' ? 'game' : 'lobby', players: L.players.filter((p) => p && typeof p === 'object').map((p) => ({ pid: String(p.pid), name: cleanName(p.name), team: p.team ? 1 : 0, hero: D.heroDefs.has(p.hero) ? p.hero : HEROES[0].id, spell: typeof p.spell === 'string' ? p.spell : '', lane: typeof p.lane === 'string' ? p.lane : '' })) };
     if (S.L.phase === 'lobby') {
       if (S.mode === 'game' && !S.ended) { S.mode = 'lobby'; }
       if (S.mode !== 'game') { S.mode = 'lobby'; showLobby(); }
       const me = S.L.players.find((p) => p.pid === S.myPid);
       if (me && S.want && ((S.want.hero && S.want.hero !== me.hero) || (S.want.team !== undefined && S.want.team !== me.team))) S.client.send({ t: 'pick', ...S.want });
-      if (me && !S.want) { const h = savedHero(), sp = savedSpell(); if (h !== me.hero || sp !== (me.spell || '')) { S.want = { hero: h, spell: sp }; S.client.send({ t: 'pick', ...S.want }); } }
+      if (me && !S.want) { const h = savedHero(), sp = savedSpell(), ln = savedLane(); if (h !== me.hero || sp !== (me.spell || '') || ln !== (me.lane || '')) { S.want = { hero: h, spell: sp, lane: ln }; S.client.send({ t: 'pick', ...S.want }); } }
     }
     return;
   }
@@ -341,9 +354,9 @@ function sendCmd(c) {
 
 // ---------------------------------------------------------------- game screen
 function enterGame() {
-  S.mode = 'game'; S.ended = false;
+  S.mode = 'game'; S.ended = false; S.paused = false; S.laneShown = false;
   show('hud'); hideTip();
-  $('end').hidden = true; $('board').hidden = true; $('ingame-menu').hidden = true;
+  $('end').hidden = true; $('board').hidden = true; $('ingame-menu').hidden = true; $('feed').hidden = false; $('announce').hidden = false;
   toggleShop(false);
   S.hudBuilt = null; S.buf = S.role === 'client' ? S.buf : [];
   S.cam.z = R.baseZoom() * S.zoomK;
@@ -382,6 +395,8 @@ function frame(now) {
   if (me) me.me = true;
   const team = me ? me.team : 0;
   if (me && S.hudBuilt !== me.hid) { hud.build(me.def); S.hudBuilt = me.hid; }
+  if (me && !S.laneShown && me.lane && V.t > 2) { S.laneShown = true; hud.announce('Sua rota: ' + (LANE_NAME[me.lane] || me.lane), me.lane === 'jungle' ? 'Farme os monstros entre as rotas' : 'Siga as tropas até a torre aliada', 3500); }
+  { const f = me && me.dead && !S.ended ? 'grayscale(.8) brightness(.85)' : ''; if (cv.style.filter !== f) cv.style.filter = f; }
   // Camera.
   const cam = S.cam;
   cam.z += (R.baseZoom() * S.zoomK - cam.z) * Math.min(1, dt * 10);
@@ -395,7 +410,10 @@ function frame(now) {
     if (S.mouse.y < m) cam.y -= sp; if (S.mouse.y > R.H - m) cam.y += sp;
   }
   const hw = R.W / cam.z / 2, hh = R.H / cam.z / 2;
-  cam.x = Math.max(hw * 0.5, Math.min(WORLD - hw * 0.5, cam.x)); cam.y = Math.max(hh * 0.5, Math.min(WORLD - hh * 0.5, cam.y));
+  // Keep the view inside the map (the bottom may go under the HUD by its height).
+  const padB = 150 / cam.z, padT = 40 / cam.z;
+  cam.x = 2 * hw >= WORLD ? WORLD / 2 : Math.max(hw, Math.min(WORLD - hw, cam.x));
+  cam.y = 2 * hh >= WORLD ? WORLD / 2 : Math.max(hh - padT, Math.min(WORLD - hh + padB, cam.y));
   // Hover & aim.
   const hover = S.mouse.in ? R.pick(V, cam, S.mouse.x, S.mouse.y, team, false) : null;
   cv.classList.toggle('atk', !!(S.amove || (hover && hover.team !== team && !hover.dead)));
@@ -405,7 +423,7 @@ function frame(now) {
   S.pings = S.pings.filter((p) => now / 1000 - p.t < 3);
   R.minimap($('mini'), V, cam, team, S.pings);
   if (now - hudT > 50 && me) { hudT = now; hud.update(V, me, st); }
-  if (S.keys.has('Tab')) hud.board(V, me, true);
+  if (S.keys.has('Tab') && now - (S.boardT || 0) > 250) { S.boardT = now; hud.board(V, me, true); }
   // Holding right click keeps walking toward the cursor.
   if (S.mouse.rDown && me && !me.dead && now - S.lastMoveSent > 160 && !S.rTarget) {
     const w = R.toWorld(cam, S.mouse.x, S.mouse.y);
@@ -415,11 +433,15 @@ function frame(now) {
     S.ended = true;
     toggleShop(false);
     if (me && V.over === me.team) sfx.win(); else sfx.lose();
-    setTimeout(() => hud.end(V, me, backToLobby), 2200);
+    setTimeout(() => hud.end(S.V || V, S.me || me, { back: backToLobby, again: S.role !== 'client' ? playAgain : null }), 2200);
   }
 }
 requestAnimationFrame(frame);
 
+function playAgain() {
+  backToLobby();
+  if (S.role !== 'client' && S.L) { if (wantFull()) goFull(); startGame(); }
+}
 function backToLobby() {
   $('end').hidden = true;
   if (S.role === 'client') { S.mode = 'lobby'; S.buf = []; if (S.L) { S.L.phase = 'lobby'; showLobby(); } return; }
@@ -460,7 +482,7 @@ function aimShape(me, s, w, hover) {
 }
 function castNow(s) {
   const me = S.me; if (!me || me.dead) return;
-  if (!me.ranks || !me.ranks[s]) { hud.hint(s === 3 && me.level < 6 ? 'A habilidade R libera no nível 6.' : 'Essa habilidade ainda não tem nível. Use o + (ou Ctrl+' + 'QWER'[s] + ').', 2200); sfx.error(); return; }
+  if (!me.ranks || !me.ranks[s]) { hud.hint(s === 3 && me.level < 6 ? 'A habilidade R libera no nível 6.' : 'Essa habilidade ainda não tem nível. Use o + (ou Shift+' + 'QWER'[s] + ').', 2200); sfx.error(); return; }
   if (me.cds[s] > 0.05) { sfx.error(); return; }
   const w = R.toWorld(S.cam, S.mouse.x, S.mouse.y);
   const hover = R.pick(S.V, S.cam, S.mouse.x, S.mouse.y, me.team, false);
@@ -536,14 +558,16 @@ window.addEventListener('keydown', (e) => {
   const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
   if (k === 'Tab') { e.preventDefault(); S.keys.add('Tab'); return; }
   if (k === 'Enter') { chatIn.hidden = false; chatIn.focus(); e.preventDefault(); return; }
-  if (k === 'Escape') { if (S.aim) S.aim = null; else if (S.shopOpen) toggleShop(false); else $('ingame-menu').hidden = !$('ingame-menu').hidden; return; }
+  if (k === 'Escape') { if (S.aim) S.aim = null; else if (S.shopOpen) toggleShop(false); else gameMenu($('ingame-menu').hidden); return; }
   if (e.repeat) return;
   S.keys.add(k);
   const slot = { q: 0, w: 1, e: 2, r: 3 }[k];
   if (slot !== undefined) {
     e.preventDefault();
-    if (e.ctrlKey) { sendCmd({ c: 'lvl', s: slot }); return; }
+    // Shift+Q/W/E/R ranks up (Ctrl+W would close the browser tab).
+    if (e.shiftKey || e.ctrlKey) { sendCmd({ c: 'lvl', s: slot }); return; }
     const me = S.me; if (!me) return;
+    if (!me.ranks || !me.ranks[slot]) { castNow(slot); return; }
     const sh = abilityShape(me.def, slot, me.ranks ? me.ranks[slot] : 1);
     if (S.quick || sh.mode === 'self') { castNow(slot); return; }
     S.aim = { s: slot, t0: performance.now() }; S.aimUsed = false;
@@ -562,7 +586,7 @@ window.addEventListener('keydown', (e) => {
 window.addEventListener('keyup', (e) => {
   const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
   S.keys.delete(k);
-  if (k === 'Tab') { hud.board(S.V, S.me, false); return; }
+  if (k === 'Tab') { S.boardT = 0; hud.board(S.V, S.me, false); return; }
   const slot = { q: 0, w: 1, e: 2, r: 3 }[k];
   if (slot !== undefined && S.aim && S.aim.s === slot && !S.aimUsed) { S.aim = null; castNow(slot); }
 });
@@ -574,9 +598,17 @@ function toggleShop(open) {
   hud.toggleShop(open, S.me, st);
 }
 
-$('menubtn').onclick = () => { $('ingame-menu').hidden = !$('ingame-menu').hidden; };
-$('resume').onclick = () => { $('ingame-menu').hidden = true; };
-$('quit').onclick = () => { $('ingame-menu').hidden = true; leaveAll(); history.replaceState(null, '', location.pathname); show('menu'); S.mode = 'menu'; };
+// Practice against bots pauses while the menu is open; online games keep running.
+function canPause() { return S.role === 'solo' && !!S.G && !S.ended; }
+function gameMenu(open) {
+  $('ingame-menu').hidden = !open;
+  S.paused = open && canPause();
+  $('menutitle').textContent = S.paused ? 'Jogo pausado' : 'Pausa? Online não tem pausa.';
+  if (!S.paused) { S.lastReal = performance.now(); S.acc = 0; }
+}
+$('menubtn').onclick = () => gameMenu($('ingame-menu').hidden);
+$('resume').onclick = () => gameMenu(false);
+$('quit').onclick = () => { gameMenu(false); leaveAll(); history.replaceState(null, '', location.pathname); show('menu'); S.mode = 'menu'; };
 $('optFog').onchange = (e) => { S.fog = e.target.checked; };
 $('optLock').onchange = (e) => { S.lock = e.target.checked; localStorage.setItem('brasa.lock', S.lock ? '1' : '0'); };
 $('optQuick').onchange = (e) => { S.quick = e.target.checked; localStorage.setItem('brasa.quick', S.quick ? '1' : '0'); };
@@ -609,15 +641,15 @@ function handleFx(f) {
     case 'kill': {
       const killer = f.a ? heroName(f.a) : `<span style="color:#ccc">${f.src === 'tower' ? 'Uma torre' : f.src === 'minion' ? 'As tropas' : f.src === 'neutral' ? 'Um monstro' : 'O ambiente'}</span>`;
       hud.feed(`${killer} ${!f.a && f.src === 'minion' ? 'abateram' : 'abateu'} ${heroName(f.v)}`);
-      if (me && f.v === me.id) sfx.death(); else if (me && (f.a === me.id || (f.as || []).includes(me.id))) sfx.kill();
       const kv = V && V.ents.find((e) => e.id === f.a), vv = V && V.ents.find((e) => e.id === f.v);
+      if (me && f.v === me.id) { sfx.death(); hud.killedBy = kv ? kv.name + ' (' + kv.def.name + ')' : f.src === 'tower' ? 'uma torre' : f.src === 'minion' ? 'as tropas' : f.src === 'neutral' ? 'um monstro' : ''; } else if (me && (f.a === me.id || (f.as || []).includes(me.id))) sfx.kill();
       const kn = kv ? kv.name : '', vn = vv ? vv.name : '';
       if (f.first) hud.announce('PRIMEIRO SANGUE!', kn ? kn + ' abriu o placar' : '');
       else if (f.multi >= 2) hud.announce(MULTI[Math.min(5, f.multi)], kn);
       else if (f.shut) hud.announce('APAGOU A CHAMA!', kn + ' parou ' + vn);
       else if (STREAK[f.streak]) hud.announce(STREAK[f.streak], kn);
       else if (me && f.a === me.id) hud.announce('Você abateu ' + vn + '!', '', 1600);
-      else if (me && f.v === me.id) hud.announce('Você foi abatido', kn ? 'por ' + kn : '', 1800);
+
       break;
     }
     case 'feed': {
@@ -631,7 +663,7 @@ function handleFx(f) {
       else if (f.m === 'steal') { hud.feed(`${heroName(f.a)} roubou o buff de ${heroName(f.v)}`); }
       break;
     }
-    case 'camp': if (f.kd === 'boss') { hud.announce('O Mapinguari despertou!', 'No rio, perto da base vermelha. Derrote em time.', 3200); sfx.alert(); } else if (f.n === 'Fogaréu') hud.feed('O <b>Fogaréu</b> acendeu no rio.'); break;
+    case 'camp': if (f.kd === 'boss') { hud.announce('O Mapinguari despertou!', 'No rio, perto da rota de baixo. Derrote em time.', 3200); sfx.alert(); } else if (f.n === 'Fogaréu') hud.feed('O <b>Fogaréu</b> acendeu no rio.'); break;
     case 'chat': {
       if (!f.all && f.team !== team && f.team !== -1) break;
       const who = f.sys ? '<i style="color:#ffd36b">Sistema</i>' : heroName(f.id);
@@ -643,7 +675,20 @@ function handleFx(f) {
   }
 }
 
-window.addEventListener('beforeunload', () => { if (S.client) S.client.close(); if (S.host) S.host.close(); });
+// Leaving mid-match asks first (the host leaving ends the room for everyone).
+window.addEventListener('beforeunload', (e) => { if (S.mode === 'game' && !S.ended) { e.preventDefault(); e.returnValue = ''; } });
+window.addEventListener('pagehide', () => { if (S.client) S.client.close(); if (S.host) S.host.close(); });
+
+// Fullscreen with the keyboard locked, so browser shortcuts don't steal game keys.
+function goFull() {
+  const d = document.documentElement;
+  if (document.fullscreenElement || !d.requestFullscreen) return;
+  d.requestFullscreen({ navigationUI: 'hide' }).then(() => { if (navigator.keyboard && navigator.keyboard.lock) navigator.keyboard.lock().catch(() => {}); }).catch(() => {});
+}
+function wantFull() { return localStorage.getItem('brasa.full') !== '0'; }
+$('optFull').checked = wantFull();
+$('optFull').onchange = (e) => { localStorage.setItem('brasa.full', e.target.checked ? '1' : '0'); if (e.target.checked) goFull(); else if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); };
+$('fullbtn').onclick = () => { if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); else goFull(); };
 
 // Debug hooks for automated tests.
 window.__brasa = { S, D, R, startLobby, startGame, joinRoom, sendCmd, step: () => tick() };

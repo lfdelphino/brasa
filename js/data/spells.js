@@ -13,8 +13,8 @@ export const SPELLS = [
   },
   {
     id: 'ticao', name: 'Tição', cd: 160, range: 600,
-    dmg: 60, dmgPerLvl: 25, dur: 5, antiheal: 0.4,
-    desc: 'Queima um herói inimigo: 60 + 25 por nível de dano verdadeiro em 5 s, e ele recebe 40% menos cura.',
+    dmg: 40, dmgPerLvl: 15, dur: 5, antiheal: 0.4,
+    desc: 'Queima um herói inimigo: 40 + 15 por nível de dano verdadeiro em 5 s, e ele recebe 40% menos cura.',
   },
   {
     id: 'disparada', name: 'Disparada', cd: 170,

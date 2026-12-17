@@ -63,7 +63,7 @@ input,select{font:inherit;color:var(--txt);background:#14120f;border:1px solid v
 
 /* ---------- HUD ---------- */
 #hud{position:fixed;inset:0;pointer-events:none}
-#hud button,#hud input,#shop,#board,#ingame-menu,#end,#mini,#bottom,#menubtn{pointer-events:auto}
+#hud button,#hud input,#shop,#board,#ingame-menu,#end,#mini,#bottom,#menubtn,#fullbtn{pointer-events:auto}
 #top{position:absolute;top:8px;left:50%;transform:translateX(-50%);text-align:center}
 #score{display:flex;align-items:center;gap:14px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:4px 16px;font-weight:800;font-size:22px}
 #score .tb{color:var(--blue)}#score .tr{color:var(--red)}
@@ -135,7 +135,8 @@ input,select{font:inherit;color:var(--txt);background:#14120f;border:1px solid v
 #deadmsg{position:absolute;top:34%;left:50%;transform:translateX(-50%);font-family:'Lilita One',Inter;font-size:36px;text-shadow:0 3px 0 #000;text-align:center}
 #deadmsg small{display:block;font-family:Inter;font-size:15px;color:var(--dim)}
 #hint{position:absolute;bottom:190px;left:50%;transform:translateX(-50%);background:var(--panel);border:1px solid var(--gold);border-radius:12px;padding:8px 14px;font-size:14px;max-width:560px;text-align:center}
-#menubtn{position:absolute;top:10px;left:10px;width:40px;height:40px;padding:0;font-size:18px}
+#menubtn,#fullbtn{position:absolute;top:10px;left:10px;width:40px;height:40px;padding:0;font-size:18px}
+#fullbtn{left:56px}
 #tip{position:fixed;z-index:50;pointer-events:none;max-width:340px;background:rgba(12,12,16,.96);border:1px solid var(--gold);border-radius:12px;padding:10px 12px;font-size:13px;box-shadow:0 10px 30px rgba(0,0,0,.5)}
 #tip h4{margin:0 0 2px;font-size:15px;color:var(--gold)}
 #tip .m{color:var(--dim);font-size:12px;margin-bottom:6px}
@@ -159,6 +160,7 @@ input,select{font:inherit;color:var(--txt);background:#14120f;border:1px solid v
 .it .c{color:var(--gold);font-weight:800;font-size:12px}
 .it.no .c{color:#a06a5c}
 .it.own{box-shadow:0 0 0 2px #5ccf6a inset}
+.it{position:relative}.it.next{border-color:#ffb43a;box-shadow:0 0 14px rgba(255,170,40,.55)}.it .tag{position:absolute;top:-8px;left:50%;transform:translateX(-50%);background:#ff9a2a;color:#231203;font-size:10px;font-weight:800;padding:1px 6px;border-radius:8px;white-space:nowrap}
 #sdet{background:rgba(0,0,0,.25);border-radius:12px;padding:12px;overflow:auto}
 #sdet h3{margin:4px 0;color:var(--gold)}
 #sdet .st{color:#bfe5ff}
@@ -180,6 +182,24 @@ tr.me td{background:rgba(255,200,80,.08)}
 #end h1{font-family:'Lilita One',Inter;font-weight:400;font-size:64px;margin:0}
 #end h1.win{color:var(--gold)}#end h1.lose{color:#9aa}
 #end table{text-align:left;margin:10px 0}
+#end{max-height:94vh;overflow:auto;transform:translate(-50%,-50%);width:min(1040px,96vw);background:rgba(14,16,24,.97);backdrop-filter:blur(4px)}
+#end .sub{color:var(--dim);margin:2px 0 10px}
+#end .dim{color:#998}
+#end .mine{display:flex;flex-wrap:wrap;justify-content:center;gap:6px 14px;background:rgba(255,190,80,.08);border:1px solid rgba(255,190,80,.35);border-radius:12px;padding:8px 12px;margin:0 auto 10px;font-size:14px}
+#end .mine b{color:var(--gold);font-size:17px}
+#end .mvps{display:flex;gap:12px;justify-content:center;flex-wrap:wrap;margin:6px 0}
+#end .mvp{display:flex;gap:10px;align-items:center;text-align:left;background:rgba(255,255,255,.04);border:1px solid var(--line);border-radius:14px;padding:8px 14px;font-size:13px}
+#end .mvp.w{border-color:var(--gold);box-shadow:0 0 18px rgba(255,190,60,.25)}
+#end .mvp .tg{font-family:'Lilita One',Inter;color:var(--gold);font-size:15px;letter-spacing:.5px}
+#end .awards{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin:8px 0;font-size:12.5px}
+#end .aw{background:rgba(255,255,255,.05);border-radius:999px;padding:4px 11px}
+#end .aw b{color:#ffb86b;margin-right:3px}
+#end tr.hd td{color:var(--dim);font-size:12px;border-bottom:1px solid var(--line)}
+#end tr.th td{font-weight:800;padding-top:10px}
+#end tr.me td{background:rgba(255,200,80,.09)}
+#end td.dmg{position:relative;min-width:110px}
+#end td.dmg i{position:absolute;left:6px;top:50%;height:6px;margin-top:7px;border-radius:3px;opacity:.75}
+#end .row{display:flex;gap:10px;justify-content:center;margin-top:8px}
 #ingame-menu{position:absolute;inset:0;background:rgba(0,0,0,.55);display:grid;place-items:center}
 #ingame-menu .box{background:var(--panel);border:1px solid var(--gold);border-radius:18px;padding:18px 22px;width:min(520px,92vw)}
 #ingame-menu h2{margin:0 0 10px;font-size:18px}
@@ -187,3 +207,7 @@ tr.me td{background:rgba(255,200,80,.08)}
 #ingame-menu .row{display:flex;gap:10px;margin:14px 0}
 #ingame-menu .keys{color:var(--dim);font-size:12px}
 @media (max-width:900px){#statbox{display:none}#mini{width:170px;height:170px}#chat{display:none}.lbody{grid-template-columns:1fr}.logo{font-size:60px}}
+
+@media (max-width:1400px){#bottom{left:calc(50% - 128px)}#mini{width:200px;height:200px}}
+#deadmsg{background:rgba(10,8,14,.72);padding:12px 26px;border-radius:16px}
+#deadmsg small{color:#e8dccb}

@@ -2386,10 +2386,8 @@ export function drawTower(ctx, e, t) {
   const maxHp = num(e.maxHp, 1) || 1, hp = num(e.hp, maxHp), dead = hp <= 0, dmg = hp < maxHp * 0.5;
   if (e.showRange && !dead) {
     const rg = num(e.range, 650);
-    ctx.fillStyle = rgba(tc, 0.05); circ(ctx, x, y, rg); ctx.fill();
-    ctx.setLineDash(DASH_RANGE); ctx.lineDashOffset = -t * 20;
-    ctx.strokeStyle = rgba(tc, 0.5); ctx.lineWidth = 3; ctx.stroke();
-    ctx.setLineDash(NO_DASH);
+    ctx.fillStyle = 'rgba(255,60,80,0.08)'; circ(ctx, x, y, rg); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,77,109,0.85)'; ctx.lineWidth = 5; ctx.stroke();
   }
   const s = towerSprite(ti, tier, dmg, R, dead);
   ctx.drawImage(s.c, x - s.ax, y - s.ay, s.w, s.h);

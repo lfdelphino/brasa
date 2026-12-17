@@ -123,7 +123,7 @@ export const MAP = {
     {"id":"fogareu","name":"Fogaréu","kind":"buff","mobs":[{"hp":1900,"ad":38,"armor":20,"mr":20,"r":52}],"gold":120,"xp":200,"firstSpawn":150,"respawn":120,"buff":[{"name":"Brasa Viva","desc":"+10% de ataque e poder e +25 de velocidade por 90 s.","stat":"ad","mult":1.1,"duration":90},{"stat":"ap","mult":1.1,"duration":90},{"stat":"ms","add":25,"duration":90}],"x":760,"y":760},
     {"id":"mapinguari","name":"Mapinguari Ancião","kind":"boss","mobs":[{"hp":6500,"ad":85,"armor":40,"mr":40,"r":72}],"gold":150,"teamGold":150,"xp":500,"firstSpawn":360,"respawn":240,"buff":[{"name":"Bênção do Mapinguari","desc":"O time todo ganha +15% de ataque e poder e +15 de armadura e resistência por 120 s.","stat":"ad","mult":1.15,"duration":120},{"stat":"ap","mult":1.15,"duration":120},{"stat":"armor","add":15,"duration":120},{"stat":"mr","add":15,"duration":120}],"x":1640,"y":1640},
   ],
-  xpToLevel: [250,350,450,550,650,750,850,950,1050,1150,1250],
+  xpToLevel: [250,350,450,550,650,800,950,1100,1300,1500,1700],
   xpValues: {
     minionMelee: 58,
     minionRanged: 29,
