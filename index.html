@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Brasa</title>
+<meta name="description" content="Brasa: arena de batalha online no navegador. 5 contra 5, bots completam a sala, partidas de 15 a 20 minutos.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&family=Lilita+One&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/brasa.css">
+</head>
+<body>
+<canvas id="cv"></canvas>
+
+<!-- ============ HUD ============ -->
+<div id="hud" hidden>
+  <div id="top">
+    <div id="score"><span class="tb" id="sB">0</span><span id="clock">0:00</span><span class="tr" id="sR">0</span></div>
+    <div id="towers"><span id="tB">0</span> torres <span id="tR">0</span></div>
+  </div>
+  <div id="feed"></div>
+  <div id="announce"></div>
+  <div id="chat"><div id="chatlog"></div><input id="chatin" maxlength="120" placeholder="Mensagem pro time (Enter). /todos pra todo mundo" hidden autocomplete="off"></div>
+  <div id="bottom">
+    <div id="statbox"></div>
+    <div id="pframe"><canvas id="portrait" width="168" height="168"></canvas><div id="plvl">1</div><div id="xpbar"><i></i></div></div>
+    <div id="mid">
+      <div id="buffs"></div>
+      <div id="abil"></div>
+      <div class="bar hp"><i></i><b></b><span></span></div>
+      <div class="bar mp"><i></i><span></span></div>
+    </div>
+    <div id="invbox">
+      <div id="inv"></div>
+      <div id="goldrow"><button id="shopbtn" title="Loja (P)"><span id="gold">500</span></button><button id="recallbtn" title="Voltar à base (B)">B</button></div>
+    </div>
+  </div>
+  <canvas id="mini" width="240" height="240"></canvas>
+  <div id="deadmsg" hidden></div>
+  <div id="hint" hidden></div>
+  <button id="menubtn" title="Menu">☰</button>
+  <div id="shop" hidden>
+    <div class="shead"><h2>Loja</h2><span id="shopnote"></span><button class="x" id="shopx">✕</button></div>
+    <div id="stabs"></div>
+    <div class="sbody"><div id="sgrid"></div><div id="sdet"></div></div>
+  </div>
+  <div id="board" hidden></div>
+  <div id="ingame-menu" hidden>
+    <div class="box">
+      <h2>Pausa? Aqui não tem pausa.</h2>
+      <label><input type="checkbox" id="optFog" checked> Névoa de guerra</label>
+      <label><input type="checkbox" id="optLock"> Câmera presa no herói (Y)</label>
+      <label><input type="checkbox" id="optQuick"> Lançar ao apertar a tecla (sem mira)</label>
+      <label><input type="checkbox" id="optMute"> Sem som</label>
+      <div class="row"><button id="resume">Voltar ao jogo</button><button id="quit" class="ghost">Sair da partida</button></div>
+      <div class="keys"><b>Botão direito</b> anda/ataca · <b>Q W E R</b> habilidades (segure pra mirar) · <b>Ctrl+Q/W/E/R</b> sobe habilidade · <b>A</b>+clique ataca andando · <b>S</b> para · <b>B</b> base · <b>P</b> loja · <b>D F</b> feitiços · <b>4</b> tocaia · <b>1 2 3 5 6 7</b> itens · <b>Tab</b> placar · <b>Espaço</b> centraliza · <b>Alt+clique</b> sinaliza · <b>Enter</b> chat</div>
+    </div>
+  </div>
+  <div id="end" hidden></div>
+</div>
+
+<!-- ============ MENU ============ -->
+<div id="menu" class="screen">
+  <div class="mbox">
+    <h1 class="logo">BRASA</h1>
+    <p class="tag">Arena 5 contra 5 no navegador. Chama a galera, bots completam o resto.</p>
+    <label class="fld">Seu nome<input id="name" maxlength="16" autocomplete="off"></label>
+    <div class="mrow">
+      <button id="bSolo" class="big">Treinar contra bots</button>
+      <button id="bHost" class="big hot">Criar sala online</button>
+    </div>
+    <div class="mrow join"><input id="code" maxlength="4" placeholder="CÓDIGO" autocomplete="off"><button id="bJoin">Entrar na sala</button></div>
+    <p id="merr"></p>
+    <details class="how"><summary>Como jogar</summary>
+      <p>Destrua as torres inimigas, lane por lane, e depois o Núcleo do outro time. Mate as tropas (o último golpe dá ouro), compre itens na base, suba de nível até o 12.</p>
+      <p><b>Botão direito</b> anda e ataca. <b>Q W E R</b> usam as habilidades na direção do mouse (segure a tecla pra ver a mira e solte pra lançar). Ao subir de nível, aperte o <b>+</b> ou <b>Ctrl+tecla</b> pra melhorar uma habilidade. <b>B</b> volta pra base, <b>P</b> abre a loja.</p>
+      <p><b>D</b> é o Pulo do Gato (teleporte curto) e <b>F</b> é o feitiço que você escolhe no lobby. <b>4</b> finca uma tocaia que dá visão. Itens nas teclas <b>1 2 3 5 6 7</b>.</p>
+      <p>O rio tem o <b>Fogaréu</b> (bônus de dano) e o <b>Mapinguari</b> (bônus pro time todo, aparece aos 6 minutos). Matar quem está com buff rouba o buff. Derrubar as torres da base inimiga deixa suas tropas embrasadas (mais fortes).</p>
+    </details>
+    <p class="touch" id="touchnote" hidden>Brasa é feito pra jogar no computador, com mouse e teclado.</p>
+  </div>
+</div>
+
+<!-- ============ LOBBY ============ -->
+<div id="lobby" class="screen" hidden>
+  <div class="lhead">
+    <h1 class="logo small">BRASA</h1>
+    <div id="lcode"></div>
+    <button id="lback" class="ghost">Sair</button>
+  </div>
+  <div class="lbody">
+    <div class="team t0"><h3>Time Azul</h3><div id="slots0"></div></div>
+    <div class="pick">
+      <div id="hgrid"></div>
+      <div id="hdet"></div>
+    </div>
+    <div class="team t1"><h3>Time Vermelho</h3><div id="slots1"></div></div>
+  </div>
+  <div class="lfoot">
+    <label>Jogadores por time <select id="lsize"><option>1</option><option>2</option><option>3</option><option>4</option><option selected>5</option></select></label>
+    <label>Feitiço (F) <select id="lspell"></select></label>
+    <label>Bots <select id="ldiff"><option value="1">Fáceis</option><option value="2" selected>Normais</option><option value="3">Difíceis</option></select></label>
+    <span id="lnote"></span>
+    <button id="lstart" class="big hot">Começar partida</button>
+  </div>
+</div>
+
+<div id="tip" hidden></div>
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
